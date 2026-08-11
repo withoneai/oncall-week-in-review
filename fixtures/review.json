@@ -1,0 +1,66 @@
+{
+  "_note": "A recorded review of fixtures/week.json, produced by Claude against the same tool schema and the same config/oncall.md that a live run uses. Demo mode replays it so a fresh clone runs with no API key. Replace it by running live once.",
+  "summary": "Six monitors fired this week. Two mattered: checkout-error-rate-prod is a real, still-open incident, and billing-webhook-failures-prod caught two genuine webhook delivery failures that recovered on their own. The other four are noise: worker-queue-depth-prod and db-connection-pool-checkouts-prod together account for 24 of the week's alert events without a single real degradation, api-p99-latency-prod flaps on its own every day or two, and staging-worker-heartbeat paged on-call from a non-prod environment. Four tuning tickets filed.",
+  "assessments": [
+    {
+      "monitor_id": 9001,
+      "tier": "flapping",
+      "headline": "Flaps daily, recovers itself in under ten minutes",
+      "the_case": "Fired six times this week, always in the 7 AM-2 PM window, and recovered on its own within 7-8 minutes every time. Nothing here needed a human: the pattern is a threshold sitting inside normal p99 variance, not a service problem.",
+      "cited_flags": ["flapping"],
+      "tuning_ticket": {
+        "title": "Widen eval window on api-p99-latency-prod",
+        "body": "This monitor breached 800ms and recovered on its own six times this week, median 7 minutes each cycle, with no incident on the other end. Its query evaluates over `last_5m`; widen that to `last_15m` or require two consecutive breaching evaluations before paging, so a brief p99 spike stops reaching on-call while a sustained one still does."
+      }
+    },
+    {
+      "monitor_id": 9002,
+      "tier": "meant_something",
+      "headline": "Still open: real checkout errors since last night",
+      "the_case": "Checkout error rate crossed 50 errors in 5 minutes once, at 10:14 PM on August 10, and has not recovered since. This is the shape of a real incident: one fire, still open, on a customer-facing path.",
+      "cited_flags": ["open_incident", "single_meaningful"],
+      "tuning_ticket": null
+    },
+    {
+      "monitor_id": 9003,
+      "tier": "noise",
+      "headline": "Ten pages, zero real degradations",
+      "the_case": "Fired ten times this week and cleared itself within about six minutes every time, never once needing intervention. Ten pages for zero real degradations is exactly the noise this rotation is trying to name.",
+      "cited_flags": ["noisy", "flapping"],
+      "tuning_ticket": {
+        "title": "Raise or widen the threshold on worker-queue-depth-prod",
+        "body": "Fired 10 times this week and self-recovered every time within about 6 minutes, with no worker restart or manual intervention on any of them. The 5000-job threshold is catching a normal daily traffic burst, not a stuck fleet. Raise the threshold (try 8000, based on this week's peak) or require the breach to hold across two consecutive 5-minute evaluations before it pages."
+      }
+    },
+    {
+      "monitor_id": 9004,
+      "tier": "meant_something",
+      "headline": "Real vendor failures, already resolved",
+      "the_case": "Two genuine webhook delivery failures on August 6, each resolving within a couple of hours once the vendor recovered. Real signal, already closed, nothing to tune.",
+      "cited_flags": ["single_meaningful"],
+      "tuning_ticket": null
+    },
+    {
+      "monitor_id": 9005,
+      "tier": "noise",
+      "headline": "A staging monitor is paging on-call",
+      "the_case": "Fired once, at 3:11 AM on August 9, from a staging environment. Per the rotation's own rule, anything outside env:prod paging on-call is a configuration bug regardless of how rarely it happens.",
+      "cited_flags": ["non_prod_page", "single_meaningful"],
+      "tuning_ticket": {
+        "title": "Stop staging-worker-heartbeat from paging on-call",
+        "body": "This monitor is tagged `env:staging` but still paged on-call once this week. Only `env:prod` monitors are supposed to reach the rotation. Remove the on-call notification handle from its message (or scope the monitor to `env:prod` entirely) and route staging heartbeat misses to a non-paging Slack channel instead."
+      }
+    },
+    {
+      "monitor_id": 9006,
+      "tier": "flapping",
+      "headline": "Fourteen fires, every one gone in three minutes",
+      "the_case": "Fourteen fires this week, every single one recovering in almost exactly three minutes. That rhythm is the signature of a threshold sitting right at the edge of a daily traffic pattern, not fourteen separate near-outages.",
+      "cited_flags": ["noisy", "flapping"],
+      "tuning_ticket": {
+        "title": "Add a longer eval window to db-connection-pool-checkouts-prod",
+        "body": "14 fires this week, median 3 minutes to recover on every single one, evenly spread across the day. The pool has not actually been exhausted in any of these cycles. Widen the evaluation window from `last_5m` to `last_15m` and raise the threshold from 90 to roughly 95, since the current setting is catching a daily traffic shape, not saturation."
+      }
+    }
+  ]
+}
